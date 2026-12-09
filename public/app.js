@@ -1,144 +1,139 @@
-// Renders the dashboard from the server's Server-Sent Events stream.
-// All agent-provided text goes through textContent (never innerHTML).
+// Live studio: state from the server's event stream, actions through small JSON POSTs.
+import { $, el, messageNode, renderAgents, renderBoard, renderOverlaps, renderStats } from './ui.js';
 
-// [column label, statuses shown in it]
-const BOARD_COLUMNS = [
-  ['Open', ['proposed', 'assigned']],
-  ['Active', ['active']],
-  ['Blocked', ['blocked']],
-  ['Handoff', ['handoff_offered', 'handed_off']],
-  ['Review ready', ['review_ready']],
-  ['Done', ['complete', 'closed']],
-];
+const store = { work: null, team: null, chat: [], credentials: false, mode: 'ai' };
 
-const $ = (id) => document.getElementById(id);
-
-function el(tag, props = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'text') node.textContent = v;
-    else if (k === 'class') node.className = v;
-    else node.setAttribute(k, v);
-  }
-  for (const child of children) if (child) node.append(child);
-  return node;
+async function post(path, data) {
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error ?? `Request failed (${res.status})`);
+  return out;
 }
 
-function ago(iso) {
-  if (!iso) return '—';
-  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
+function notice(text) {
+  $('notice').hidden = !text;
+  $('notice').textContent = text ?? '';
 }
 
-function renderStats(stats) {
-  const items = [
-    ['Live agents', `${stats.agentsLive}/${stats.agentsTotal}`],
-    ['Active tasks', stats.activeTasks],
-    ['Review ready', stats.reviewReady],
-    ['Overlaps', stats.overlaps, stats.overlaps > 0],
-  ];
-  $('stats').replaceChildren(
-    ...items.map(([label, value, warn]) =>
-      el('div', { class: warn ? 'stat warn' : 'stat' }, [
-        el('b', { text: String(value) }),
-        el('span', { text: label }),
-      ]),
-    ),
-  );
+/* ---------- Chat ---------- */
+function nearBottom() {
+  const box = $('messages');
+  return box.scrollHeight - box.scrollTop - box.clientHeight < 120;
 }
 
-function renderOverlaps(overlaps) {
-  $('overlap-panel').hidden = overlaps.length === 0;
-  $('overlaps').replaceChildren(
-    ...overlaps.map((o) => {
-      const what = [...o.files.map((f) => `file ${f}`), ...o.modules.map((m) => `module ${m}`)];
-      return el('li', {}, [
-        el('code', { text: o.a }),
-        document.createTextNode(' ↔ '),
-        el('code', { text: o.b }),
-        document.createTextNode(` — ${what.join(', ')}`),
-      ]);
-    }),
-  );
-}
-
-function renderAgents(agents) {
-  if (agents.length === 0) {
-    $('agents').replaceChildren(el('li', { class: 'none', text: 'No agents registered yet.' }));
+function renderChat() {
+  const agents = store.team?.agents ?? [];
+  if (store.chat.length === 0) {
+    $('messages').replaceChildren(el('li', { class: 'empty', text: 'Give the team a goal above. Their conversation, claims and Concord warnings appear here, and you can jump in at any time.' }));
     return;
   }
-  $('agents').replaceChildren(
-    ...agents.map((a) =>
-      el('li', {}, [
-        el('span', { class: `dot ${a.liveness}`, title: a.liveness }),
-        el('div', {}, [
-          el('div', { class: 'agent-id', text: a.agentId }),
-          el('div', { class: 'meta', text: `${a.kind} · ${a.liveness} · ${ago(a.lastSeen)}` }),
-          a.summary ? el('div', { class: 'meta', text: a.summary }) : null,
-        ]),
-      ]),
-    ),
+  $('messages').replaceChildren(...store.chat.map((m) => messageNode(m, agents)));
+  $('messages').scrollTop = $('messages').scrollHeight;
+}
+
+function addMessage(m) {
+  if (store.chat.some((x) => x.id === m.id)) return;
+  const stick = nearBottom();
+  if (store.chat.length === 0) $('messages').replaceChildren();
+  store.chat.push(m);
+  $('messages').append(messageNode(m, store.team?.agents ?? []));
+  if (stick || m.from === 'you') $('messages').scrollTop = $('messages').scrollHeight;
+}
+
+function renderTyping() {
+  const busy = (store.team?.agents ?? []).filter((a) => a.state !== 'idle');
+  $('typing').replaceChildren(
+    ...(busy.length ? [document.createTextNode(`${busy.map((a) => a.name).join(', ')} ${busy.length > 1 ? 'are' : 'is'} ${busy.some((a) => a.state === 'acting') ? 'working' : 'thinking'} `), el('i'), el('i'), el('i')] : []),
   );
 }
 
-function renderBoard(tasks, overlaps) {
-  const clashing = new Set(overlaps.flatMap((o) => [o.a, o.b]));
-  const columns = BOARD_COLUMNS.map(([label, statuses]) => {
-    const inCol = tasks.filter((t) => statuses.includes(t.status));
-    return el('div', { class: 'col' }, [
-      el('h3', {}, [el('span', { text: label }), el('span', { text: String(inCol.length) })]),
-      ...inCol.map((t) =>
-        el('div', { class: clashing.has(t.taskId) ? 'card clash' : 'card' }, [
-          el('div', { class: 'title', text: t.title }),
-          el('div', { class: 'meta', text: `${t.taskId} · ${t.agentId ?? t.assignedAgentId ?? 'unowned'}` }),
-          el('div', { class: 'meta', text: `v${t.version} · ${ago(t.updatedAt)}` }),
-          t.expectedFiles.length > 0 ? el('div', { class: 'files', text: t.expectedFiles.join('\n') }) : null,
-        ]),
-      ),
-    ]);
+/* ---------- Team + work ---------- */
+function renderTeam() {
+  const t = store.team;
+  if (!t) return;
+  renderAgents(t.agents, (id) => {
+    const box = $('say');
+    box.value = `${box.value.trim()} @${id} `.trimStart();
+    box.focus();
   });
-  $('board').replaceChildren(...columns);
+  $('status').textContent = t.status === 'running' ? `working · turn ${t.turns}` : t.status;
+  $('status').className = `pill ${t.status}`;
+  $('mode').textContent = store.credentials ? `${t.model}` : 'demo only';
+  $('start').hidden = t.status !== 'idle';
+  $('stop').hidden = t.status === 'idle';
+  $('stop').disabled = t.status === 'stopping';
+  $('goal').disabled = t.status !== 'idle';
+  if (store.work) renderStats(store.work.stats, t.usage);
+  renderTyping();
 }
 
-function renderFeed(events) {
-  if (events.length === 0) {
-    $('feed').replaceChildren(el('li', { class: 'none', text: 'No activity yet.' }));
-    return;
-  }
-  $('feed').replaceChildren(
-    ...events.slice(0, 40).map((e) =>
-      el('li', {}, [
-        el('span', { class: 'tool', text: e.tool }),
-        document.createTextNode(' '),
-        el('code', { text: e.taskId ?? '' }),
-        e.status !== 'success' ? el('span', { class: 'fail', text: ` ${e.status}` }) : null,
-        e.detail ? el('div', { class: 'meta', text: e.detail }) : null,
-        el('div', { class: 'meta', text: ago(e.createdAt) }),
-      ]),
-    ),
-  );
+function renderWork() {
+  const w = store.work;
+  if (!w) return;
+  renderStats(w.stats, store.team?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 });
+  renderOverlaps(w.overlaps);
+  renderBoard(w.tasks, w.overlaps, store.team?.agents ?? []);
 }
 
-function render(view) {
-  $('workspace').textContent = view.concordDir;
-  $('empty').hidden = view.found;
-  renderStats(view.stats);
-  renderOverlaps(view.overlaps);
-  renderAgents(view.agents);
-  renderBoard(view.tasks, view.overlaps);
-  renderFeed(view.events);
+function setMode(mode) {
+  store.mode = mode;
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  notice(mode === 'ai' && !store.credentials ? 'No Claude credentials found: run "ant auth login" (or set ANTHROPIC_API_KEY) and restart the server to use real AI agents. Demo mode works now.' : null);
 }
 
+/* ---------- Events ---------- */
 const source = new EventSource('/api/stream');
-source.onopen = () => {
-  $('conn').textContent = 'live';
-  $('conn').className = 'conn on';
-};
-source.onerror = () => {
-  $('conn').textContent = 'reconnecting…';
-  $('conn').className = 'conn';
-};
-source.onmessage = (msg) => render(JSON.parse(msg.data));
+source.addEventListener('init', (e) => {
+  const s = JSON.parse(e.data);
+  Object.assign(store, { work: s.work, team: s.team, chat: s.chat, credentials: s.credentials });
+  $('workspace').textContent = s.repo;
+  $('workspace').title = s.repo;
+  setMode(s.credentials ? store.mode : 'demo');
+  for (const b of document.querySelectorAll('.seg button[data-mode="ai"]')) b.disabled = !s.credentials;
+  renderTeam();
+  renderWork();
+  renderChat();
+});
+source.addEventListener('chat', (e) => addMessage(JSON.parse(e.data)));
+source.addEventListener('team', (e) => {
+  store.team = JSON.parse(e.data);
+  renderTeam();
+});
+source.addEventListener('work', (e) => {
+  store.work = JSON.parse(e.data);
+  renderWork();
+});
+source.onopen = () => $('conn').classList.add('on');
+source.onerror = () => $('conn').classList.remove('on');
+
+for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => setMode(b.dataset.mode));
+
+$('goal-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await post('/api/team/start', { goal: $('goal').value, mode: store.mode });
+    notice(null);
+  } catch (err) {
+    notice(err.message);
+  }
+});
+$('stop').addEventListener('click', () => post('/api/team/stop', {}).catch((err) => notice(err.message)));
+
+$('composer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('say').value.trim();
+  if (!text) return;
+  $('say').value = '';
+  try {
+    await post('/api/chat', { text });
+  } catch (err) {
+    notice(err.message);
+    $('say').value = text;
+  }
+});
+$('say').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    $('composer').requestSubmit();
+  }
+});

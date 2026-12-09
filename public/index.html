@@ -3,46 +3,70 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Concord Watchtower</title>
+    <title>Concord Watchtower · Agent Studio</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c5cff'/><path d='M9 22l7-12 7 12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="top">
-      <div>
-        <h1>Concord Watchtower</h1>
-        <p class="sub" id="workspace">Connecting…</p>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Watchtower</h1>
+          <p>Concord agent studio</p>
+        </div>
       </div>
-      <span class="conn" id="conn">offline</span>
+      <div class="top-right">
+        <span class="chip" id="usage" title="Claude API usage this session">0 tokens · $0.00</span>
+        <span class="chip" id="mode">demo</span>
+        <span class="pill" id="status">idle</span>
+        <span class="conn" id="conn" title="Live connection"></span>
+      </div>
     </header>
 
-    <section class="stats" id="stats"></section>
+    <form class="goal" id="goal-form">
+      <input id="goal" maxlength="1000" placeholder="What should the team build? e.g. a to-do list with an API and a web page" autocomplete="off" />
+      <div class="seg" role="group" aria-label="Who runs the team">
+        <button type="button" data-mode="ai" aria-pressed="true">AI agents</button>
+        <button type="button" data-mode="demo" aria-pressed="false">Demo</button>
+      </div>
+      <button class="btn primary" id="start">Start team</button>
+      <button class="btn danger" id="stop" type="button" hidden>Stop</button>
+    </form>
+    <p class="notice" id="notice" hidden></p>
 
-    <section id="overlap-panel" class="panel alert" hidden>
-      <h2>Overlapping claims</h2>
-      <ul id="overlaps"></ul>
-    </section>
+    <main class="layout">
+      <aside class="panel team">
+        <h2>Team</h2>
+        <ul id="agents"></ul>
+        <p class="hint">Click an agent to @mention them.</p>
+      </aside>
 
-    <main class="grid">
-      <section class="panel">
-        <h2>Agents</h2>
-        <ul class="agents" id="agents"></ul>
+      <section class="panel chat">
+        <div class="chat-head">
+          <h2>Team chat</h2>
+          <span class="hint" id="workspace"></span>
+        </div>
+        <ol class="messages" id="messages" aria-live="polite"></ol>
+        <div class="typing" id="typing"></div>
+        <form class="composer" id="composer">
+          <textarea id="say" rows="1" maxlength="4000" placeholder="Message the team… (@lead, @frontend, @backend, @qa)"></textarea>
+          <button class="btn primary" aria-label="Send">Send</button>
+        </form>
       </section>
 
-      <section class="panel board-panel">
-        <h2>Task board</h2>
-        <div class="board" id="board"></div>
-      </section>
-
-      <section class="panel">
-        <h2>Activity</h2>
-        <ol class="feed" id="feed"></ol>
-      </section>
+      <aside class="side">
+        <section class="stats" id="stats"></section>
+        <section class="panel alert" id="overlap-panel" hidden>
+          <h2>Overlapping claims</h2>
+          <ul id="overlaps"></ul>
+        </section>
+        <section class="panel">
+          <h2>Concord board</h2>
+          <div id="board"></div>
+        </section>
+      </aside>
     </main>
-
-    <p class="empty-hint" id="empty" hidden>
-      No <code>.concord/WORK_STATE.json</code> found yet. Run <code>concord setup</code> in the repo,
-      or <code>npm run simulate</code> to generate a demo workspace.
-    </p>
 
     <script type="module" src="/app.js"></script>
   </body>

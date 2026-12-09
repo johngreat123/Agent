@@ -1,7 +1,7 @@
 {
   "name": "concord-watchtower",
-  "version": "0.1.0",
-  "description": "Live web dashboard for Concord MCP: see which AI coding agents are working, what they claimed, and where they collide.",
+  "version": "0.2.0",
+  "description": "Agent studio for Concord MCP: a team of Claude agents that claims work, chats, resolves overlaps and builds together, with a live board.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -12,13 +12,17 @@
   },
   "scripts": {
     "start": "node server.js",
-    "simulate": "node scripts/simulate.mjs",
     "test": "node --test test/"
   },
   "keywords": [
     "concord",
     "mcp",
     "ai-agents",
+    "multi-agent",
+    "claude",
     "dashboard"
-  ]
+  ],
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
+  }
 }
