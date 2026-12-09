@@ -1,0 +1,24 @@
+{
+  "name": "concord-watchtower",
+  "version": "0.1.0",
+  "description": "Live web dashboard for Concord MCP: see which AI coding agents are working, what they claimed, and where they collide.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "bin": {
+    "concord-watchtower": "server.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "simulate": "node scripts/simulate.mjs",
+    "test": "node --test test/"
+  },
+  "keywords": [
+    "concord",
+    "mcp",
+    "ai-agents",
+    "dashboard"
+  ]
+}

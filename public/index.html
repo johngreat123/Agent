@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Concord Watchtower</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1>Concord Watchtower</h1>
+        <p class="sub" id="workspace">Connecting…</p>
+      </div>
+      <span class="conn" id="conn">offline</span>
+    </header>
+
+    <section class="stats" id="stats"></section>
+
+    <section id="overlap-panel" class="panel alert" hidden>
+      <h2>Overlapping claims</h2>
+      <ul id="overlaps"></ul>
+    </section>
+
+    <main class="grid">
+      <section class="panel">
+        <h2>Agents</h2>
+        <ul class="agents" id="agents"></ul>
+      </section>
+
+      <section class="panel board-panel">
+        <h2>Task board</h2>
+        <div class="board" id="board"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Activity</h2>
+        <ol class="feed" id="feed"></ol>
+      </section>
+    </main>
+
+    <p class="empty-hint" id="empty" hidden>
+      No <code>.concord/WORK_STATE.json</code> found yet. Run <code>concord setup</code> in the repo,
+      or <code>npm run simulate</code> to generate a demo workspace.
+    </p>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
